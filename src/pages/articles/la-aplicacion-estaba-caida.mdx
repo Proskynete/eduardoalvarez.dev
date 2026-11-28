@@ -1,0 +1,79 @@
+---
+layout: ../../layouts/article/index.astro
+title: "La aplicación estaba caída y no era lo que pensaba"
+slug: "la-aplicacion-estaba-caida"
+excerpt: "Cuando la aplicación se cayó, al principio el diagnóstico apuntaba a un problema de capacidad. Pero tras duplicar los pods y continuar las caídas, descubrimos un consumo interno de API, impulsado por IA, que saturaba nuestros recursos. Esto no era un simple fallo, sino una señal de que necesitamos replantearnos cómo gestionamos el uso de nuestras herramientas automáticas internas para evitar que sigan devorando los límites sin control."
+seo_description: "Descubre cómo solucionar caídas inesperadas en aplicaciones analizando problemas de infraestructura y consumo excesivo, incluso con la intervención de IA."
+seo_image: "/images/articles/la-aplicacion-estaba-caida/la-aplicacion-estaba-caida.webp"
+date: 2026-11-27T22:18:36-03:00
+categories: ["platform-engineering", "ai-native-engineering", "technical-decisions"]
+tags: ["scalability", "system-design", "ai-assisted-development", "technical-decisions", "trade-offs"]
+keywords: ["aplicación caída", "problemas de infraestructura", "monitorear aplicaciones", "pods Kubernetes", "capacidad del servidor", "DevOps", "duplicar pods", "consumo de API", "error de capacidad", "investigación de fallas"]
+sections:
+  [
+    { title: "La aplicación estaba caída", anchor: "la-aplicacion-estaba-caida" },
+    { title: "Subir capacidad no explicaba todo", anchor: "subir-capacidad-no-explicaba-todo" },
+    { title: "El plot twist", anchor: "el-plot-twist" },
+    { title: "Qué estaba haciendo ese endpoint", anchor: "que-estaba-haciendo-ese-endpoint" },
+    { title: "Lo que no habíamos limitado", anchor: "lo-que-no-habiamos-limitado" },
+    { title: "Bloqueamos una puerta y apareció otra", anchor: "bloqueamos-una-puerta-y-aparecio-otra" },
+    { title: "Qué podemos revisar antes de conectar un agente", anchor: "que-podemos-revisar-antes-de-conectar-un-agente" },
+  ]
+audio_narration: "/audio/articles/la-aplicacion-estaba-caida.mp3"
+---
+
+## La aplicación estaba caída
+
+El otro día, en una rutina bastante común de revisar cómo estaban los servicios del producto que estamos desarrollando con mi equipo en donde trabajo, abrí las herramientas que usamos para monitorear la aplicación, empecé a ver los **pods** (que son las unidades donde corre una parte de nuestra aplicación dentro de la infraestructura) y al mismo tiempo comenzaron a llegar reportes de usuarios internos diciendo que la aplicación estaba caída, así que lo primero fue confirmar si era una sensación, un problema de red o si efectivamente algo se había ido al suelo.
+
+Y sí, se había caído.
+
+![Sandra Oh Omg GIF by BBC America](https://media.giphy.com/media/QZCXqADY9grwHAhZrq/giphy.gif)
+
+El **pod** había llegado al límite superior de su capacidad, o sea, había consumido todo lo que tenía permitido consumir, y cuando eso pasa no hay mucha magia: la aplicación deja de responder bien, empiezan los errores, abro un chat con **DevOps**, al mismo tiempo me pongo a mirar los logs, también empiezo a revisar las métricas, y en ese momento todavía parece un problema normal de infraestructura, de esos que uno revisa, ajusta y sigue trabajando, porque todavía no aparece la parte rara de la historia.
+
+## Subir capacidad no explicaba todo
+
+Hablé con DevOps, vimos la capacidad que tenía el servicio, revisamos el umbral que estaba usando el pod, lo replicamos para entender si podíamos provocar el mismo comportamiento y tomamos una primera decisión que tenía sentido en ese momento: hacer que se duplicaran los pods cuando se llegara a cierto límite, porque si el servicio estaba quedando corto, lo mínimo era darle más espacio para respirar.
+
+Eso mejoró una parte del problema, pero no lo explicó todo, porque después de ese ajuste la aplicación se cayó dos veces más, y ahí es donde uno empieza a mirar distinto, ya no como "falta capacidad", sino como "qué está entrando por esta puerta que hace que la capacidad no alcance", porque subir infraestructura ayuda, pero si el consumo viene sin reglas, lo único que hacemos es comprar unos minutos más antes de la siguiente caída.
+
+## El plot twist
+
+Nos pusimos a investigar, en mi caso también con el agente que uso en el día a día (porque sí, trabajo con IA todos los días, no estoy mirando esto desde afuera), y empezamos a encontrar que el consumo venía desde uno de nuestros clientes internos, que estaba usando una **API** interna nuestra para acceder a información que nosotros mismos le entregábamos.
+
+Acá hay algo importante: nosotros usamos IA en el equipo de desarrollo, también en diseño, producto y en otros espacios del flujo de trabajo, y nuestro cliente interno también la está usando, entonces la escena no era "alguien externo nos está atacando", ni tampoco "un usuario hizo algo raro una vez", sino un flujo interno, probablemente asistido por IA, consumiendo una API como si el costo de cada llamada no existiera.
+
+Creo y sin miedo a equivocarme, esto es lo que más me hizo ruido, porque uno espera que los problemas vengan de afuera, de un bot raro, de una IP sospechosa o de una mala configuración pública, pero acá el golpe venía desde adentro, desde un cliente que tenía razones para consumir la información, y aun así estaba generando una carga que el servicio no estaba preparado para recibir.
+
+## Qué estaba haciendo ese endpoint
+
+Para bajarlo a tierra, pensemos en algo simple: tienes una lista de datos y no quieres traerla completa de una sola vez, entonces haces **paginación**, que es separar la información en páginas, como cuando una tienda online te muestra 20 productos y después pasas a la siguiente página, solo que acá el **endpoint** estaba permitiendo pedir 500 registros por página.
+
+En este caso había 20 páginas, entonces el flujo hacía un recorrido por esas 20 páginas, traía 500 datos en cada una y terminaba moviendo casi 10.000 datos, y si eso pasa una vez, quizás no parece grave, pero si empieza a pasar muchas veces, en poco tiempo, el servicio deja de ver "una consulta válida" y empieza a recibir una carga repetida que se parece mucho a un ataque, aunque venga desde una ruta permitida.
+
+Un endpoint sin límites funciona hasta que alguien, o algo, deja de pedir como una persona, porque una persona se cansa, espera, se distrae, vuelve después, pero un agente puede repetir, probar, insistir y volver a ejecutar el mismo camino con una paciencia que nosotros no tenemos, y ahí una decisión que parecía cómoda para desarrollo termina siendo un problema de operación.
+
+## Lo que no habíamos limitado
+
+Cuando empezamos a revisar con más calma, aparecieron deudas técnicas que ya estaban ahí, solo que antes no nos estaban gritando en la cara, por ejemplo, **endpoints** sin límites claros, máximos demasiado altos por página y reglas de consumo que dependían mucho de que el cliente pidiera "bien", que es una forma bastante frágil de diseñar una API.
+
+La IA no inventó nuestra deuda técnica, pero sí encontró la forma más rápida de usarla en nuestra contra, porque si dejamos una puerta abierta, con un máximo enorme, sin diferenciar origen y sin acuerdos claros de uso, el agente no tiene por qué entender que eso puede botar el servicio, de la misma forma en que no le puedo culpar al martillo si la casa no quedó bien construida.
+
+Entonces empezamos a bajar límites a valores que tuvieran sentido, como 100 registros máximos por página, empezamos a revisar qué pasaba con los **headers** (que son datos que viajan junto a una petición **HTTP**) y miramos el **origin**, que ayuda a saber desde dónde viene una solicitud, porque si algo llega sin ese dato o llega como nulo, al menos tenemos una señal para tomar una decisión.
+
+## Bloqueamos una puerta y apareció otra
+
+Con esa información, una de las primeras medidas fue bloquear ciertas conductas por **WAF** (un filtro que se pone delante de la aplicación para bloquear tráfico según reglas), especialmente cuando venía un origin nulo o cuando simplemente no venía ese dato dentro de los headers, porque era una forma concreta de cortar parte del consumo que estaba golpeando al servicio.
+
+Y funcionó, por un rato.
+
+Después vimos que el flujo buscó otra alternativa y empezó a aparecer consumo desde **Windows PowerShell**. Entonces el problema dejó de ser "bloqueemos esta forma específica" y pasó a ser "necesitamos definir cómo se consume esta API", porque si el cliente que consume nuestra API también usa IA, entonces nuestras reglas de consumo tienen que estar escritas antes de que el agente empiece a probar caminos, no cuando ya tenemos la aplicación caída y estamos mirando métricas con la cara cansada.
+
+## Qué podemos revisar antes de conectar un agente
+
+Antes de dejar que un agente consuma una API, yo revisaría algunas cosas básicas, y lo digo también para mí, porque esto nos pasó trabajando con IA de verdad y no en una demo bonita: cuál es el máximo de registros por página, si existe **rate limit** (un límite de peticiones por tiempo), si el endpoint responde distinto según el rol, si estamos revisando headers, si el origin importa y si la autenticación alcanza para el tipo de uso que estamos permitiendo.
+
+También necesitamos acuerdos internos, aunque suene menos entretenido que hablar del agente, porque si desarrollo, producto, diseño y cliente interno están usando IA, entonces la pregunta no puede ser solo "qué puede hacer el agente", también tiene que ser "qué le dejamos hacer contra nuestros sistemas", "cuánto puede pedir por minuto", "qué pasa si necesita recorrer todas las páginas" y "a quién avisa antes de ejecutar algo pesado".
+
+Aún no hemos aprendido nada si creemos que esto se arregla solo con más pods, porque la capacidad es parte de la respuesta, pero las reglas son las que evitan que un flujo válido termine pareciéndose a un ataque interno, así que la próxima vez que conectemos un agente a una API, la pregunta que me gustaría dejar abierta es esta: ¿qué límite concreto debería encontrar antes de que tenga la oportunidad de botar el servicio?
