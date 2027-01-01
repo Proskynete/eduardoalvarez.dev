@@ -103,7 +103,7 @@ The footer SHALL be arrecife's `Footer`, composed in `src/layouts/base/component
 GitHub · LinkedIn · X · Instagram · RSS · Correo · Newsletter
 ```
 
-**Cookies:** when the cookie preferences panel exists (production build with `PUBLIC_GA_ID`), a «./cookies» button under the footer SHALL open it (see `cookie-preferences`).
+**Cookies:** when the cookie preferences panel exists (production build with `PUBLIC_GA_ID`), a «./cookies» button in the footer's bottom right corner, level with the social row (centred below it under `sm`), SHALL open it (see `cookie-preferences`).
 
 #### Scenario: Footer links are accessible
 - **WHEN** a keyboard user tabs through the footer

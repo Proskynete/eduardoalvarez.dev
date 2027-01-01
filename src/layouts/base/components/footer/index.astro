@@ -1,5 +1,5 @@
 ---
-import { buttonVariants } from "@eduardoalvarez/arrecife";
+import { buttonVariants, cn } from "@eduardoalvarez/arrecife";
 import { PUBLIC_GA_ID } from "astro:env/client";
 
 import SiteFooter from "./site-footer";
@@ -8,15 +8,22 @@ import SiteFooter from "./site-footer";
 const analyticsEnabled = import.meta.env.PROD && Boolean(PUBLIC_GA_ID);
 ---
 
-<SiteFooter />
+{/* `Footer` takes no children, so «./cookies» is laid over its empty bottom right corner, level with the icons. */}
+<div class="relative">
+  <SiteFooter />
 
-{
-  analyticsEnabled && (
-    <div class="pt-step-sm flex justify-end">
-      {/* Opens the cookie preferences panel (components/analytics/cookie-preferences.tsx). */}
-      <button type="button" data-cookie-preferences class={buttonVariants({ variant: "tertiary", size: "sm" })}>
-        ./cookies
-      </button>
-    </div>
-  )
-}
+  {
+    analyticsEnabled && (
+      <div class="-mt-step-md pb-step-xl sm:bottom-step-xl sm:right-step-md flex justify-center sm:absolute sm:mt-0 sm:pb-0">
+        {/* Opens the cookie preferences panel (components/analytics/cookie-preferences.tsx). */}
+        <button
+          type="button"
+          data-cookie-preferences
+          class={cn(buttonVariants({ variant: "tertiary", size: "sm" }), "text-meta")}
+        >
+          ./cookies
+        </button>
+      </div>
+    )
+  }
+</div>
